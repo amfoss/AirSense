@@ -1,0 +1,127 @@
+import React, { useEffect, useState } from 'react';
+import MotionChart from '../components/MotionChart';
+
+export default function Dashboard() {
+  const [data, setData] = useState(null);
+  const [ports, setPorts] = useState([]);
+  const [port, setPort] = useState('COM8');
+  const [threshold, setThreshold] = useState(0.35);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    fetch('/api/ports')
+      .then((res) => res.json())
+      .then((info) => {
+        if (info.ports && info.ports.length > 0) {
+          setPorts(info.ports);
+          setPort(info.ports[0].device);
+        }
+      })
+      .catch(() => {});
+
+    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${proto}://${window.location.host}/ws/csi`);
+    ws.onmessage = (event) => {
+      setData(JSON.parse(event.data));
+    };
+
+    return () => ws.close();
+  }, []);
+
+  const stream = data ? data.stream : {};
+  const detector = data ? data.detector : {};
+
+  async function post(url, body) {
+    setError('');
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {}),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.detail || 'Error');
+      }
+    } catch (e) {
+      setError('Backend not reachable');
+    }
+  }
+
+  let statusClass = 'status';
+  if (detector.state === 'MOTION') statusClass = 'status motion';
+  if (detector.state === 'STILL') statusClass = 'status still';
+
+  return (
+    <div className="page">
+      <div className="top">
+        <h1>AirSense ESPectre</h1>
+        <span className={statusClass}>{detector.state || 'OFFLINE'}</span>
+      </div>
+
+      {(error || stream.last_error) && (
+        <div className="error">{error || stream.last_error}</div>
+      )}
+
+      <div className="card numbers">
+        <div>
+          <div className="label">Movement</div>
+          <div className="value">{detector.movement ?? 0}</div>
+        </div>
+        <div>
+          <div className="label">Threshold</div>
+          <div className="value">{detector.threshold ?? '--'}</div>
+        </div>
+        <div>
+          <div className="label">RSSI</div>
+          <div className="value">{stream.latest_rssi != null ? `${stream.latest_rssi} dBm` : '--'}</div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="label" style={{ marginBottom: 8 }}>
+          Time-Series Line Graph: Wi-Fi CSI Movement Score (Blue) vs Threshold (Orange Dashed)
+        </div>
+        <MotionChart history={data ? data.score_history : []} threshold={detector.threshold} />
+      </div>
+
+      <div className="card row">
+        <select value={port} onChange={(e) => setPort(e.target.value)}>
+          {ports.length === 0 && <option value="COM8">COM8</option>}
+          {ports.map((p) => (
+            <option key={p.device} value={p.device}>{p.device}</option>
+          ))}
+        </select>
+
+        {!stream.running ? (
+          <button onClick={() => post('/api/stream/start', { mode: 'serial', port: port, baud: 115200 })}>
+            Start
+          </button>
+        ) : (
+          <button className="stop" onClick={() => post('/api/stream/stop')}>
+            Stop
+          </button>
+        )}
+
+        <button disabled={!stream.running} onClick={() => post('/api/calibrate/start')}>
+          Recalibrate
+        </button>
+      </div>
+
+      <div className="card row">
+        <span>Threshold: {Number(threshold).toFixed(2)}</span>
+        <input
+          type="range"
+          min="0.05"
+          max="0.95"
+          step="0.05"
+          value={threshold}
+          onChange={(e) => {
+            setThreshold(e.target.value);
+            post('/api/threshold', { threshold: Number(e.target.value) });
+          }}
+        />
+      </div>
+    </div>
+  );
+}

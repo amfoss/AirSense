@@ -1,0 +1,19 @@
+# ESP-IDF build outputs
+firmware/build/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/managed_components/
+firmware/dependencies.lock
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Raw CSI recordings
+backend/data/*.csv
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
