@@ -117,7 +117,7 @@ def snapshot():
 
 
 class StartReq(BaseModel):
-    port: str = "COM8"
+    port: str
     baud: int = 115200
 
 
@@ -129,7 +129,8 @@ class ThresholdReq(BaseModel):
 def get_ports():
     items = []
     for p in list_ports.comports():
-        items.append({"device": p.device})
+        if p.hwid and p.hwid != "n/a":
+            items.append({"device": p.device})
     return {"ports": items}
 
 

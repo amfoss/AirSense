@@ -4,7 +4,7 @@ import MotionChart from '../components/MotionChart';
 export default function Dashboard() {
   const [data, setData] = useState(null);
   const [ports, setPorts] = useState([]);
-  const [port, setPort] = useState('COM8');
+  const [port, setPort] = useState('');
   const [threshold, setThreshold] = useState(0.35);
   const [error, setError] = useState('');
 
@@ -87,14 +87,14 @@ export default function Dashboard() {
 
       <div className="card row">
         <select value={port} onChange={(e) => setPort(e.target.value)}>
-          {ports.length === 0 && <option value="COM8">COM8</option>}
+          {ports.length === 0 && <option value="">No serial ports</option>}
           {ports.map((p) => (
             <option key={p.device} value={p.device}>{p.device}</option>
           ))}
         </select>
 
         {!stream.running ? (
-          <button onClick={() => post('/api/stream/start', { mode: 'serial', port: port, baud: 115200 })}>
+          <button disabled={!port} onClick={() => post('/api/stream/start', { mode: 'serial', port: port, baud: 115200 })}>
             Start
           </button>
         ) : (
