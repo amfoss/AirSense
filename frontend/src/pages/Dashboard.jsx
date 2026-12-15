@@ -8,6 +8,7 @@ export default function Dashboard() {
   const [threshold, setThreshold] = useState(0.35);
   const [error, setError] = useState('');
   const [wsDisconnected, setWsDisconnected] = useState(false);
+  const [label, setLabel] = useState('walking');
 
   useEffect(() => {
     let cancelled = false;
@@ -67,6 +68,8 @@ export default function Dashboard() {
 
   const stream = data ? data.stream : {};
   const detector = data ? data.detector : {};
+  const rec = data ? data.recording || {} : {};
+  const pred = data ? data.prediction || {} : {};
 
   async function post(url, body) {
     setError('');
@@ -117,6 +120,12 @@ export default function Dashboard() {
           <div className="label">RSSI</div>
           <div className="value">{stream.latest_rssi != null ? `${stream.latest_rssi} dBm` : '--'}</div>
         </div>
+        <div>
+          <div className="label">ML Sense</div>
+          <div className="value">
+            {pred.label ? `${pred.label} (${Math.round((pred.confidence || 0) * 100)}%)` : '--'}
+          </div>
+        </div>
       </div>
 
       <div className="card">
@@ -146,6 +155,28 @@ export default function Dashboard() {
 
         <button disabled={!stream.running} onClick={() => post('/api/calibrate/start')}>
           Recalibrate
+        </button>
+      </div>
+
+      <div className="card row">
+        <select value={label} onChange={(e) => setLabel(e.target.value)} disabled={rec.active}>
+          <option value="empty">empty</option>
+          <option value="standing">standing</option>
+          <option value="walking">walking</option>
+          <option value="sitting">sitting</option>
+          <option value="waving">waving</option>
+        </select>
+        {!rec.active ? (
+          <button disabled={!stream.running} onClick={() => post('/api/record/start', { label })}>
+            Record
+          </button>
+        ) : (
+          <button className="stop" onClick={() => post('/api/record/stop')}>
+            Stop Rec ({rec.samples || 0})
+          </button>
+        )}
+        <button disabled={rec.active} onClick={() => post('/api/ml/train')}>
+          Train ML
         </button>
       </div>
 
