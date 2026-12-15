@@ -7,25 +7,62 @@ export default function Dashboard() {
   const [port, setPort] = useState('');
   const [threshold, setThreshold] = useState(0.35);
   const [error, setError] = useState('');
+  const [wsDisconnected, setWsDisconnected] = useState(false);
 
   useEffect(() => {
-    fetch('/api/ports')
-      .then((res) => res.json())
-      .then((info) => {
-        if (info.ports && info.ports.length > 0) {
-          setPorts(info.ports);
-          setPort(info.ports[0].device);
+    let cancelled = false;
+    let ws = null;
+    let reconnectTimer = null;
+
+    function loadPorts() {
+      fetch('/api/ports')
+        .then((res) => res.json())
+        .then((info) => {
+          if (!cancelled && info.ports && info.ports.length > 0) {
+            setPorts(info.ports);
+            setPort((prev) => prev || info.ports[0].device);
+          }
+        })
+        .catch(() => {});
+    }
+
+    function connect() {
+      if (cancelled) return;
+      const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+      ws = new WebSocket(`${proto}://${window.location.host}/ws/csi`);
+
+      ws.onopen = () => {
+        if (cancelled) {
+          ws.close();
+          return;
         }
-      })
-      .catch(() => {});
+        setWsDisconnected(false);
+        loadPorts();
+      };
 
-    const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${window.location.host}/ws/csi`);
-    ws.onmessage = (event) => {
-      setData(JSON.parse(event.data));
+      ws.onmessage = (event) => {
+        setData(JSON.parse(event.data));
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+
+      ws.onclose = () => {
+        if (cancelled) return;
+        setWsDisconnected(true);
+        reconnectTimer = setTimeout(connect, 2000);
+      };
+    }
+
+    loadPorts();
+    connect();
+
+    return () => {
+      cancelled = true;
+      clearTimeout(reconnectTimer);
+      if (ws) ws.close();
     };
-
-    return () => ws.close();
   }, []);
 
   const stream = data ? data.stream : {};
@@ -49,15 +86,19 @@ export default function Dashboard() {
   }
 
   let statusClass = 'status';
-  if (detector.state === 'MOTION') statusClass = 'status motion';
-  if (detector.state === 'STILL') statusClass = 'status still';
+  if (!wsDisconnected && detector.state === 'MOTION') statusClass = 'status motion';
+  if (!wsDisconnected && detector.state === 'STILL') statusClass = 'status still';
 
   return (
     <div className="page">
       <div className="top">
         <h1>AirSense ESPectre</h1>
-        <span className={statusClass}>{detector.state || 'OFFLINE'}</span>
+        <span className={statusClass}>{wsDisconnected ? 'OFFLINE' : (detector.state || 'OFFLINE')}</span>
       </div>
+
+      {wsDisconnected && (
+        <div className="error">Disconnected / Reconnecting...</div>
+      )}
 
       {(error || stream.last_error) && (
         <div className="error">{error || stream.last_error}</div>
