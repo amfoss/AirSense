@@ -20,6 +20,7 @@ lock = threading.Lock()
 running = False
 stop_flag = False
 ser = None
+reader_thread = None
 last_error = None
 
 state_text = "OFFLINE"
@@ -73,20 +74,9 @@ def parse_line(line):
     }
 
 
-def serial_reader(port, baud):
+def serial_reader(conn):
     global running, ser, last_error, state_text, movement, threshold, rssi, rec_count, prediction
     try:
-        conn = serial.Serial()
-        conn.port = port
-        conn.baudrate = baud
-        conn.timeout = 0.5
-        conn.dtr = False
-        conn.rts = False
-        conn.open()
-
-        with lock:
-            ser = conn
-
         while not stop_flag:
             raw = conn.readline()
             if not raw:
@@ -123,11 +113,15 @@ def serial_reader(port, baud):
             running = False
             state_text = "OFFLINE"
     finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
         with lock:
             close_recording()
-            if ser is not None:
-                ser.close()
+            if ser is conn:
                 ser = None
+                running = False
 
 
 def snapshot():
@@ -173,24 +167,42 @@ def get_ports():
 
 @app.post("/api/stream/start")
 def start_stream(req: StartReq):
-    global running, stop_flag, last_error, prediction
+    global running, stop_flag, last_error, prediction, ser, reader_thread, state_text
     stop_stream()
+    conn = serial.Serial()
+    conn.port = req.port
+    conn.baudrate = req.baud
+    conn.timeout = 0.5
+    conn.dtr = False
+    conn.rts = False
+    try:
+        conn.open()
+    except Exception as exc:
+        with lock:
+            last_error = str(exc)
+            running = False
+            state_text = "OFFLINE"
+        raise HTTPException(status_code=400, detail=str(exc))
+
     with lock:
+        ser = conn
         stop_flag = False
         running = True
         last_error = None
         history.clear()
         prediction = {"label": None, "confidence": 0.0}
-    t = threading.Thread(target=serial_reader, args=(req.port, req.baud), daemon=True)
-    t.start()
+    reader_thread = threading.Thread(target=serial_reader, args=(conn,), daemon=True)
+    reader_thread.start()
     return snapshot()
 
 
 @app.post("/api/stream/stop")
 def stop_stream():
-    global running, stop_flag, prediction
+    global running, stop_flag, prediction, reader_thread
     stop_flag = True
-    time.sleep(0.2)
+    if reader_thread is not None and reader_thread.is_alive():
+        reader_thread.join(timeout=1.0)
+    reader_thread = None
     with lock:
         running = False
         close_recording()
