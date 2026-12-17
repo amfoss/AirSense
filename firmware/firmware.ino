@@ -12,6 +12,7 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   sensor.begin();
+  sensor.runtime().set_traffic_generator_mode(espectre::TrafficGeneratorMode::WIFI_RAW);
 }
 
 void loop() {
@@ -45,5 +46,5 @@ void loop() {
                   (unsigned)snap.link_channel);
   }
 
-  delay(10);
+  delay(2);
 }
