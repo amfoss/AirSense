@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import HumanFigure3D from '../components/HumanFigure3D';
 import MotionChart from '../components/MotionChart';
 
 export default function Dashboard() {
@@ -126,6 +127,13 @@ export default function Dashboard() {
             {pred.label ? `${pred.label} (${Math.round((pred.confidence || 0) * 100)}%)` : '--'}
           </div>
         </div>
+      </div>
+
+      <div className="card">
+        <div className="label" style={{ marginBottom: 8 }}>
+          3D Motion View ({wsDisconnected ? 'OFFLINE' : (detector.state || 'OFFLINE')})
+        </div>
+        <HumanFigure3D state={wsDisconnected ? 'OFFLINE' : (detector.state || 'OFFLINE')} />
       </div>
 
       <div className="card">
